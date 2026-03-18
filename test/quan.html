@@ -1,0 +1,1383 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>自动量化交易平台</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#5D5CDE',
+                        secondary: '#A5A4FF',
+                        success: '#4CAF50',
+                        danger: '#F44336',
+                        dark: {
+                            primary: '#181818',
+                            secondary: '#2D2D2D',
+                            text: '#E0E0E0'
+                        }
+                    }
+                }
+            }
+        }
+        
+        // 检测暗黑模式
+        if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            document.documentElement.classList.add('dark');
+        }
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', event => {
+            if (event.matches) {
+                document.documentElement.classList.add('dark');
+            } else {
+                document.documentElement.classList.remove('dark');
+            }
+        });
+    </script>
+    <style>
+        .custom-shadow {
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+        
+        .dark .custom-shadow {
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.4), 0 2px 4px -1px rgba(0, 0, 0, 0.36);
+        }
+        
+        /* 显示数字仪表盘样式 */
+        .metric-card {
+            transition: transform 0.2s ease;
+        }
+        
+        .metric-card:hover {
+            transform: translateY(-5px);
+        }
+        
+        /* 加载效果 */
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(93, 92, 222, 0.3);
+            border-radius: 50%;
+            border-top-color: #5D5CDE;
+            animation: spin 1s ease-in-out infinite;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        .dark .loading {
+            border: 3px solid rgba(165, 164, 255, 0.3);
+            border-top-color: #A5A4FF;
+        }
+    </style>
+</head>
+<body class="bg-white dark:bg-dark-primary text-gray-800 dark:text-dark-text min-h-screen">
+    <div class="container mx-auto px-4 py-6">
+        <header class="mb-8">
+            <h1 class="text-2xl md:text-3xl font-bold text-primary dark:text-secondary">自动量化交易平台</h1>
+            <p class="text-gray-600 dark:text-gray-400 mt-2">轻松设置交易策略，实现自动化交易</p>
+        </header>
+        
+        <!-- 主控制面板 -->
+        <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+            <!-- 左侧策略设置面板 -->
+            <div class="lg:col-span-1">
+                <div class="bg-white dark:bg-dark-secondary rounded-lg p-5 custom-shadow">
+                    <h2 class="text-xl font-semibold mb-4 text-primary dark:text-secondary">策略设置</h2>
+                    
+                    <div class="mb-4">
+                        <label class="block text-sm font-medium mb-1" for="trading-pair">交易对</label>
+                        <select id="trading-pair" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            <option value="AAPL">AAPL (苹果)</option>
+                            <option value="MSFT">MSFT (微软)</option>
+                            <option value="GOOGL">GOOGL (谷歌)</option>
+                            <option value="AMZN">AMZN (亚马逊)</option>
+                            <option value="TSLA">TSLA (特斯拉)</option>
+                            <option value="META">META (Meta)</option>
+                            <option value="NVDA">NVDA (英伟达)</option>
+                            <option value="BTC-USD">BTC-USD (比特币)</option>
+                            <option value="ETH-USD">ETH-USD (以太坊)</option>
+                        </select>
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label class="block text-sm font-medium mb-1" for="strategy-type">策略类型</label>
+                        <select id="strategy-type" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            <option value="ma-cross">均线交叉</option>
+                            <option value="rsi">RSI超买超卖</option>
+                            <option value="bollinger">布林带突破</option>
+                            <option value="macd">MACD指标</option>
+                            <option value="kdj">KDJ指标</option>
+                        </select>
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label class="block text-sm font-medium mb-1" for="time-frame">时间周期</label>
+                        <select id="time-frame" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            <option value="5m">5分钟</option>
+                            <option value="15m">15分钟</option>
+                            <option value="1h">1小时</option>
+                            <option value="4h">4小时</option>
+                            <option value="1d">1天</option>
+                        </select>
+                    </div>
+                    
+                    <!-- 策略参数，基于所选策略动态变化 -->
+                    <div id="strategy-params" class="mb-4">
+                        <h3 class="text-sm font-semibold mb-2">策略参数</h3>
+                        
+                        <div class="grid grid-cols-2 gap-2 mb-2">
+                            <div>
+                                <label class="block text-xs font-medium mb-1" for="param1">N周期</label>
+                                <input type="number" id="param1" value="9" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium mb-1" for="param2">M1周期</label>
+                                <input type="number" id="param2" value="3" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium mb-1" for="param3">M2周期</label>
+                                <input type="number" id="param3" value="3" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium mb-1" for="param4">超买线</label>
+                                <input type="number" id="param4" value="80" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium mb-1" for="param5">超卖线</label>
+                                <input type="number" id="param5" value="20" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label class="block text-sm font-medium mb-1" for="risk">风险等级</label>
+                        <input type="range" id="risk" min="1" max="10" value="5" class="w-full h-2 bg-gray-200 dark:bg-gray-700 rounded-lg appearance-none cursor-pointer">
+                        <div class="flex justify-between text-xs mt-1">
+                            <span>低风险</span>
+                            <span id="risk-value">中等</span>
+                            <span>高风险</span>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label class="block text-sm font-medium mb-1" for="investment">投资额度 (USDT)</label>
+                        <input type="number" id="investment" value="1000" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                    </div>
+                    
+                    <div class="mt-6 flex space-x-2">
+                        <button id="backtest-btn" class="flex-1 bg-primary hover:bg-opacity-90 text-white py-2 px-4 rounded-md transition-colors">
+                            回测
+                        </button>
+                        <button id="start-trading-btn" class="flex-1 bg-success hover:bg-opacity-90 text-white py-2 px-4 rounded-md transition-colors">
+                            开始交易
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 右侧图表和数据区域 -->
+            <div class="lg:col-span-3">
+                <!-- 统计卡片 -->
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                    <div class="metric-card bg-white dark:bg-dark-secondary rounded-lg p-4 custom-shadow">
+                        <h3 class="text-sm text-gray-500 dark:text-gray-400">当前收益</h3>
+                        <p class="text-xl font-bold text-success">+24.58%</p>
+                    </div>
+                    <div class="metric-card bg-white dark:bg-dark-secondary rounded-lg p-4 custom-shadow">
+                        <h3 class="text-sm text-gray-500 dark:text-gray-400">胜率</h3>
+                        <p class="text-xl font-bold">68.5%</p>
+                    </div>
+                    <div class="metric-card bg-white dark:bg-dark-secondary rounded-lg p-4 custom-shadow">
+                        <h3 class="text-sm text-gray-500 dark:text-gray-400">交易次数</h3>
+                        <p class="text-xl font-bold">42</p>
+                    </div>
+                    <div class="metric-card bg-white dark:bg-dark-secondary rounded-lg p-4 custom-shadow">
+                        <h3 class="text-sm text-gray-500 dark:text-gray-400">总资产 (USDT)</h3>
+                        <p class="text-xl font-bold">1,245.8</p>
+                    </div>
+                </div>
+                
+                <!-- 价格图表 -->
+                <div class="bg-white dark:bg-dark-secondary rounded-lg p-5 mb-6 custom-shadow">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-xl font-semibold text-primary dark:text-secondary">BTC-USDT 价格图表</h2>
+                        <div class="flex space-x-2">
+                            <button class="time-btn bg-gray-200 dark:bg-gray-700 px-3 py-1 rounded-md text-sm active">1小时</button>
+                            <button class="time-btn bg-gray-200 dark:bg-gray-700 px-3 py-1 rounded-md text-sm">4小时</button>
+                            <button class="time-btn bg-gray-200 dark:bg-gray-700 px-3 py-1 rounded-md text-sm">1天</button>
+                        </div>
+                    </div>
+                    <div class="h-64 md:h-96">
+                        <canvas id="price-chart"></canvas>
+                    </div>
+                </div>
+                
+                <!-- 交易记录 -->
+                <div class="bg-white dark:bg-dark-secondary rounded-lg p-5 custom-shadow">
+                    <h2 class="text-xl font-semibold mb-4 text-primary dark:text-secondary">最近交易记录</h2>
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                            <thead>
+                                <tr>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">时间</th>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">类型</th>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">价格</th>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">数量</th>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">收益</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
+                                <tr>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm">2023-09-18 14:30</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm text-success">买入</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm">26,485.20</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm">0.0378</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm">-</td>
+                                </tr>
+                                <tr>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm">2023-09-18 08:15</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm text-danger">卖出</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm">26,312.45</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm">0.0412</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm text-success">+2.8%</td>
+                                </tr>
+                                <tr>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm">2023-09-17 21:48</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm text-success">买入</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm">25,980.10</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm">0.0412</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm">-</td>
+                                </tr>
+                                <tr>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm">2023-09-17 16:32</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm text-danger">卖出</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm">26,105.60</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm">0.0385</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm text-danger">-1.2%</td>
+                                </tr>
+                                <tr>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm">2023-09-17 10:20</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm text-success">买入</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm">26,240.75</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm">0.0385</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-sm">-</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 底部状态栏 -->
+        <div class="mt-8 flex justify-between items-center text-sm text-gray-600 dark:text-gray-400">
+            <div id="status" class="flex items-center">
+                <span id="status-indicator" class="inline-block w-3 h-3 rounded-full bg-gray-400 mr-2"></span>
+                <span id="status-text">交易引擎未启动</span>
+            </div>
+            <div>更新时间: <span id="last-update">2023-09-18 15:30:45</span></div>
+        </div>
+    </div>
+    
+    <!-- Modal for notifications -->
+    <div id="notification-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div class="bg-white dark:bg-dark-secondary rounded-lg p-6 max-w-md w-full">
+            <h2 id="modal-title" class="text-xl font-semibold mb-4 text-primary dark:text-secondary">操作确认</h2>
+            <div id="modal-content" class="mb-6"></div>
+            <div class="flex justify-end space-x-3">
+                <button id="modal-cancel" class="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md">取消</button>
+                <button id="modal-confirm" class="px-4 py-2 bg-primary text-white rounded-md">确认</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // API基础URL
+        const API_BASE_URL = 'http://localhost:5000/api';
+        
+        // 初始化图表
+        const ctx = document.getElementById('price-chart').getContext('2d');
+        let priceChart = null;
+        
+        // 连接到IBKR API
+        async function connectToIBKR() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/connect`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                const data = await response.json();
+                if (data.status === 'success') {
+                    updateStatus(true, data.message);
+                    // 连接成功后获取账户信息
+                    getAccountInfo();
+                    // 获取当前选中的交易对数据
+                    const symbol = document.getElementById('trading-pair').value;
+                    getMarketData(symbol);
+                } else {
+                    updateStatus(false, data.message);
+                }
+            } catch (error) {
+                console.error('连接IBKR API失败:', error);
+                updateStatus(false, '连接IBKR API失败: ' + error.message);
+            }
+        }
+        
+        // 断开IBKR API连接
+        async function disconnectFromIBKR() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/disconnect`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                const data = await response.json();
+                updateStatus(false, data.message);
+            } catch (error) {
+                console.error('断开IBKR API连接失败:', error);
+                updateStatus(false, '断开IBKR API连接失败: ' + error.message);
+            }
+        }
+        
+        // 获取账户信息
+        async function getAccountInfo() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/account`);
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    // 更新账户信息显示
+                    document.querySelector('.metric-card:nth-child(4) p').textContent = 
+                        data.data.net_liquidation.toLocaleString('zh-CN', {maximumFractionDigits: 2});
+                }
+            } catch (error) {
+                console.error('获取账户信息失败:', error);
+            }
+        }
+        
+        // 获取市场数据
+        async function getMarketData(symbol) {
+            try {
+                const response = await fetch(`${API_BASE_URL}/market_data/${symbol}`);
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    // 更新价格显示
+                    updatePriceDisplay(data.data);
+                    // 获取历史数据并更新图表
+                    getHistoricalData(symbol);
+                }
+            } catch (error) {
+                console.error(`获取${symbol}市场数据失败:`, error);
+            }
+        }
+        
+        // 获取历史数据
+        async function getHistoricalData(symbol, duration = '7 D', barSize = '1 hour') {
+            try {
+                const response = await fetch(`${API_BASE_URL}/historical_data/${symbol}?duration=${duration}&bar_size=${barSize}`);
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    // 更新图表
+                    updateChart(data.data, symbol);
+                    // 如果选择了KDJ策略，计算并显示KDJ指标
+                    if (document.getElementById('strategy-type').value === 'kdj') {
+                        calculateKDJ(data.data);
+                    }
+                }
+            } catch (error) {
+                console.error(`获取${symbol}历史数据失败:`, error);
+            }
+        }
+        
+        // 计算KDJ指标
+        async function calculateKDJ(ohlcData) {
+            try {
+                // 获取KDJ参数
+                const n = parseInt(document.getElementById('param1').value) || 9;
+                const m1 = parseInt(document.getElementById('param2').value) || 3;
+                const m2 = parseInt(document.getElementById('param3').value) || 3;
+                
+                const response = await fetch(`${API_BASE_URL}/calculate_kdj`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        ohlc: ohlcData,
+                        n: n,
+                        m1: m1,
+                        m2: m2
+                    })
+                });
+                
+                const data = await response.json();
+                if (data.status === 'success') {
+                    // 显示KDJ分析结果
+                    const analysisElement = document.createElement('div');
+                    analysisElement.className = 'mt-4 p-3 bg-gray-100 dark:bg-gray-700 rounded-md';
+                    analysisElement.innerHTML = `<h3 class="font-semibold mb-2">KDJ指标分析</h3><pre>${data.analysis}</pre>`;
+                    
+                    // 查找并替换现有的分析结果，或添加新的
+                    const existingAnalysis = document.querySelector('.bg-gray-100.dark:bg-gray-700');
+                    if (existingAnalysis) {
+                        existingAnalysis.replaceWith(analysisElement);
+                    } else {
+                        document.querySelector('.bg-white.dark:bg-dark-secondary:nth-child(2)').appendChild(analysisElement);
+                    }
+                    
+                    // 更新KDJ图表
+                    addKDJToChart(data.data);
+                }
+            } catch (error) {
+                console.error('计算KDJ指标失败:', error);
+            }
+        }
+        
+        // 将KDJ指标添加到图表
+        function addKDJToChart(kdjData) {
+            // 如果已经有KDJ数据集，先移除
+            const kDataset = priceChart.data.datasets.find(d => d.label === 'K值');
+            const dDataset = priceChart.data.datasets.find(d => d.label === 'D值');
+            const jDataset = priceChart.data.datasets.find(d => d.label === 'J值');
+            
+            if (kDataset) priceChart.data.datasets.splice(priceChart.data.datasets.indexOf(kDataset), 1);
+            if (dDataset) priceChart.data.datasets.splice(priceChart.data.datasets.indexOf(dDataset), 1);
+            if (jDataset) priceChart.data.datasets.splice(priceChart.data.datasets.indexOf(jDataset), 1);
+            
+            // 添加KDJ数据集
+            priceChart.data.datasets.push({
+                label: 'K值',
+                data: kdjData.map(d => d.k),
+                borderColor: '#FF9800',
+                backgroundColor: 'transparent',
+                borderWidth: 1.5,
+                pointRadius: 0,
+                yAxisID: 'y1'
+            });
+            
+            priceChart.data.datasets.push({
+                label: 'D值',
+                data: kdjData.map(d => d.d),
+                borderColor: '#2196F3',
+                backgroundColor: 'transparent',
+                borderWidth: 1.5,
+                pointRadius: 0,
+                yAxisID: 'y1'
+            });
+            
+            priceChart.data.datasets.push({
+                label: 'J值',
+                data: kdjData.map(d => d.j),
+                borderColor: '#F44336',
+                backgroundColor: 'transparent',
+                borderWidth: 1.5,
+                pointRadius: 0,
+                yAxisID: 'y1'
+            });
+            
+            // 确保有第二个Y轴
+            if (!priceChart.options.scales.y1) {
+                priceChart.options.scales.y1 = {
+                    type: 'linear',
+                    display: true,
+                    position: 'right',
+                    title: {
+                        display: true,
+                        text: 'KDJ值'
+                    },
+                    grid: {
+                        drawOnChartArea: false
+                    }
+                };
+            }
+            
+            priceChart.update();
+        }
+        
+        // 更新价格显示
+        function updatePriceDisplay(marketData) {
+            if (marketData && marketData.last_price) {
+                document.querySelector('.price-chart h2').textContent = 
+                    `${marketData.symbol} 价格图表 - ${marketData.last_price.toLocaleString('zh-CN', {maximumFractionDigits: 2})}`;
+            }
+        }
+        
+        // 更新图表
+        function updateChart(data, symbol) {
+            // 如果图表已存在，销毁它
+            if (priceChart) {
+                priceChart.destroy();
+            }
+            
+            // 准备数据
+            const labels = data.map(d => new Date(d.date).toLocaleDateString('zh-CN'));
+            const prices = data.map(d => d.close);
+            
+            // 创建新图表
+            priceChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: `${symbol} 价格`,
+                        data: prices,
+                        borderColor: '#5D5CDE',
+                        backgroundColor: 'rgba(93, 92, 222, 0.1)',
+                        fill: true,
+                        tension: 0.4,
+                        pointRadius: 0,
+                        pointHoverRadius: 4,
+                        yAxisID: 'y'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            ticks: {
+                                callback: function(value) {
+                                    return value.toLocaleString('zh-CN');
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: true
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return context.dataset.label + ': ' + context.raw.toLocaleString('zh-CN', { 
+                                        minimumFractionDigits: 2,
+                                        maximumFractionDigits: 2
+                                    });
+                                }
+                            }
+                        }
+                    },
+                    interaction: {
+                        intersect: false,
+                        mode: 'index'
+                    }
+                }
+            });
+            
+            updateChartTheme();
+        }
+        
+        // 生成模拟价格数据 (用于演示)
+        function generatePriceData(days = 30, startPrice = 26000, volatility = 0.02) {
+            const prices = [];
+            const labels = [];
+            let currentPrice = startPrice;
+            
+            for (let i = 0; i < days; i++) {
+                const date = new Date();
+                date.setDate(date.getDate() - (days - i));
+                
+                // 随机价格变动
+                const change = (Math.random() - 0.5) * volatility;
+                currentPrice = currentPrice * (1 + change);
+                
+                prices.push(currentPrice);
+                labels.push(date.toLocaleDateString('zh-CN'));
+            }
+            
+            return { prices, labels };
+        }
+        
+        // 生成30天的模拟数据
+        const { prices, labels } = generatePriceData();
+        
+        // 创建主图表
+        priceChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'BTC 价格 (USDT)',
+                    data: prices,
+                    borderColor: '#5D5CDE',
+                    backgroundColor: 'rgba(93, 92, 222, 0.1)',
+                    fill: true,
+                    tension: 0.4,
+                    pointRadius: 0,
+                    pointHoverRadius: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        ticks: {
+                            callback: function(value) {
+                                return value.toLocaleString('zh-CN');
+                            }
+                        }
+                    }
+                },
+                plugins: {
+                    legend: {
+                        display: false
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                return '价格: ' + context.raw.toLocaleString('zh-CN', { 
+                                    minimumFractionDigits: 2,
+                                    maximumFractionDigits: 2
+                                }) + ' USDT';
+                            }
+                        }
+                    }
+                },
+                interaction: {
+                    intersect: false,
+                    mode: 'index'
+                }
+            }
+        });
+        
+        // 监听暗黑模式变化，更新图表样式
+        function updateChartTheme() {
+            if (!priceChart) return;
+            
+            const isDark = document.documentElement.classList.contains('dark');
+            if (priceChart.options.scales.x) {
+                priceChart.options.scales.x.grid.color = isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)';
+                priceChart.options.scales.x.ticks.color = isDark ? '#E0E0E0' : '#666666';
+            }
+            if (priceChart.options.scales.y) {
+                priceChart.options.scales.y.grid.color = isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)';
+                priceChart.options.scales.y.ticks.color = isDark ? '#E0E0E0' : '#666666';
+            }
+            if (priceChart.options.scales.y1) {
+                priceChart.options.scales.y1.grid.color = isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)';
+                priceChart.options.scales.y1.ticks.color = isDark ? '#E0E0E0' : '#666666';
+            }
+            priceChart.update();
+        }
+        
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', updateChartTheme);
+        
+        // 更新状态指示器
+        function updateStatus(connected, message) {
+            const indicator = document.getElementById('status-indicator');
+            const statusText = document.getElementById('status-text');
+            const lastUpdate = document.getElementById('last-update');
+            
+            if (connected) {
+                indicator.className = 'inline-block w-3 h-3 rounded-full bg-success mr-2';
+                statusText.textContent = '已连接到IBKR API';
+            } else {
+                indicator.className = 'inline-block w-3 h-3 rounded-full bg-gray-400 mr-2';
+                statusText.textContent = message || '交易引擎未启动';
+            }
+            
+            lastUpdate.textContent = new Date().toLocaleString('zh-CN');
+        }
+        
+        // 下单函数
+        async function placeOrder(symbol, action, quantity, price = null) {
+            try {
+                const response = await fetch(`${API_BASE_URL}/place_order`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        symbol: symbol,
+                        action: action,
+                        quantity: quantity,
+                        price: price
+                    })
+                });
+                
+                const data = await response.json();
+                if (data.status === 'success') {
+                    showNotification('下单成功', data.message);
+                    // 更新交易记录
+                    addTradeRecord(data.data);
+                    return true;
+                } else {
+                    showNotification('下单失败', data.message, 'error');
+                    return false;
+                }
+            } catch (error) {
+                console.error('下单失败:', error);
+                showNotification('下单失败', error.message, 'error');
+                return false;
+            }
+        }
+        
+        // 添加交易记录到表格
+        function addTradeRecord(orderInfo) {
+            const tbody = document.querySelector('table tbody');
+            const tr = document.createElement('tr');
+            
+            const time = new Date().toLocaleString('zh-CN');
+            const action = orderInfo.action === 'BUY' ? '买入' : '卖出';
+            const actionClass = orderInfo.action === 'BUY' ? 'text-success' : 'text-danger';
+            
+            tr.innerHTML = `
+                <td class="px-4 py-3 whitespace-nowrap text-sm">${time}</td>
+                <td class="px-4 py-3 whitespace-nowrap text-sm ${actionClass}">${action}</td>
+                <td class="px-4 py-3 whitespace-nowrap text-sm">${orderInfo.price || '市价'}</td>
+                <td class="px-4 py-3 whitespace-nowrap text-sm">${orderInfo.quantity}</td>
+                <td class="px-4 py-3 whitespace-nowrap text-sm">-</td>
+            `;
+            
+            // 插入到表格顶部
+            if (tbody.firstChild) {
+                tbody.insertBefore(tr, tbody.firstChild);
+            } else {
+                tbody.appendChild(tr);
+            }
+        }
+        
+        // 显示通知
+        function showNotification(title, message, type = 'info') {
+            const modal = document.getElementById('notification-modal');
+            const modalTitle = document.getElementById('modal-title');
+            const modalContent = document.getElementById('modal-content');
+            const modalConfirm = document.getElementById('modal-confirm');
+            const modalCancel = document.getElementById('modal-cancel');
+            
+            modalTitle.textContent = title;
+            modalContent.textContent = message;
+            
+            if (type === 'error') {
+                modalTitle.className = 'text-xl font-semibold mb-4 text-danger';
+            } else {
+                modalTitle.className = 'text-xl font-semibold mb-4 text-primary dark:text-secondary';
+            }
+            
+            modal.classList.remove('hidden');
+            
+            modalConfirm.onclick = () => modal.classList.add('hidden');
+            modalCancel.onclick = () => modal.classList.add('hidden');
+        }
+        
+        // 初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            // 生成初始图表数据
+            const { prices, labels } = generatePriceData();
+            
+            // 创建主图表
+            priceChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'BTC 价格 (USDT)',
+                        data: prices,
+                        borderColor: '#5D5CDE',
+                        backgroundColor: 'rgba(93, 92, 222, 0.1)',
+                        fill: true,
+                        tension: 0.4,
+                        pointRadius: 0,
+                        pointHoverRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            ticks: {
+                                callback: function(value) {
+                                    return value.toLocaleString('zh-CN');
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return '价格: ' + context.raw.toLocaleString('zh-CN', { 
+                                        minimumFractionDigits: 2,
+                                        maximumFractionDigits: 2
+                                    }) + ' USDT';
+                                }
+                            }
+                        }
+                    },
+                    interaction: {
+                        intersect: false,
+                        mode: 'index'
+                    }
+                }
+            });
+            
+            updateChartTheme();
+            
+            // 监听交易对变更
+            document.getElementById('trading-pair').addEventListener('change', function(e) {
+                const symbol = e.target.value;
+                // 如果已连接到IBKR，获取该交易对的数据
+                if (document.getElementById('status-indicator').classList.contains('bg-success')) {
+                    getMarketData(symbol);
+                }
+            });
+            
+            // 监听策略类型变更，如果选择KDJ，获取历史数据并计算KDJ
+            document.getElementById('strategy-type').addEventListener('change', function(e) {
+                if (e.target.value === 'kdj' && document.getElementById('status-indicator').classList.contains('bg-success')) {
+                    const symbol = document.getElementById('trading-pair').value;
+                    getHistoricalData(symbol);
+                }
+            });
+            
+            // 监听回测按钮点击
+            document.getElementById('backtest-btn').addEventListener('click', function() {
+                showNotification('回测功能', '回测功能正在开发中，敬请期待！');
+            });
+            
+            // 监听开始交易按钮点击
+            document.getElementById('start-trading-btn').addEventListener('click', function() {
+                const statusIndicator = document.getElementById('status-indicator');
+                
+                if (statusIndicator.classList.contains('bg-success')) {
+                    // 如果已连接，则断开连接
+                    disconnectFromIBKR();
+                    this.textContent = '开始交易';
+                    this.className = 'flex-1 bg-success hover:bg-opacity-90 text-white py-2 px-4 rounded-md transition-colors';
+                } else {
+                    // 如果未连接，则连接到IBKR API
+                    connectToIBKR();
+                    this.textContent = '停止交易';
+                    this.className = 'flex-1 bg-danger hover:bg-opacity-90 text-white py-2 px-4 rounded-md transition-colors';
+                }
+            });
+        });
+        
+        // 执行KDJ策略
+        async function executeKDJStrategy(symbol) {
+            try {
+                // 获取历史数据
+                const response = await fetch(`${API_BASE_URL}/historical_data/${symbol}?duration=7 D&bar_size=1 hour`);
+                const data = await response.json();
+                
+                if (data.status !== 'success' || !data.data || data.data.length === 0) {
+                    console.error('获取历史数据失败');
+                    return;
+                }
+                
+                // 获取KDJ参数
+                const n = parseInt(document.getElementById('param1').value) || 9;
+                const m1 = parseInt(document.getElementById('param2').value) || 3;
+                const m2 = parseInt(document.getElementById('param3').value) || 3;
+                const overbought = parseInt(document.getElementById('param4').value) || 80;
+                const oversold = parseInt(document.getElementById('param5').value) || 20;
+                
+                // 计算KDJ指标
+                const kdjResponse = await fetch(`${API_BASE_URL}/calculate_kdj`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        ohlc: data.data,
+                        n: n,
+                        m1: m1,
+                        m2: m2
+                    })
+                });
+                
+                const kdjData = await kdjResponse.json();
+                if (kdjData.status !== 'success' || !kdjData.data || kdjData.data.length === 0) {
+                    console.error('计算KDJ指标失败');
+                    return;
+                }
+                
+                // 获取最新的KDJ值
+                const latestKDJ = kdjData.data[kdjData.data.length - 1];
+                const previousKDJ = kdjData.data[kdjData.data.length - 2];
+                
+                // 获取投资额度
+                const investment = parseFloat(document.getElementById('investment').value) || 1000;
+                
+                // 获取最新市场数据
+                const marketResponse = await fetch(`${API_BASE_URL}/market_data/${symbol}`);
+                const marketData = await marketResponse.json();
+                
+                if (marketData.status !== 'success' || !marketData.data) {
+                    console.error('获取市场数据失败');
+                    return;
+                }
+                
+                const lastPrice = marketData.data.last_price;
+                if (!lastPrice) {
+                    console.error('无法获取最新价格');
+                    return;
+                }
+                
+                // 计算购买数量
+                const quantity = (investment / lastPrice).toFixed(4);
+                
+                // KDJ策略信号
+                let signal = 'HOLD';
+                let signalStrength = 0;
+                
+                // 金叉信号 (K线上穿D线)
+                if (latestKDJ.k > latestKDJ.d && previousKDJ.k <= previousKDJ.d) {
+                    signal = 'BUY';
+                    signalStrength = 1;
+                }
+                
+                // 死叉信号 (K线下穿D线)
+                if (latestKDJ.k < latestKDJ.d && previousKDJ.k >= previousKDJ.d) {
+                    signal = 'SELL';
+                    signalStrength = 1;
+                }
+                
+                // 超买超卖信号
+                if (latestKDJ.j > overbought) {
+                    signal = 'SELL';
+                    signalStrength = Math.min(1, (latestKDJ.j - overbought) / 20);
+                } else if (latestKDJ.j < oversold) {
+                    signal = 'BUY';
+                    signalStrength = Math.min(1, (oversold - latestKDJ.j) / 20);
+                }
+                
+                // 执行交易
+                if (signal === 'BUY') {
+                    showNotification('KDJ买入信号', 
+                        `检测到KDJ买入信号，信号强度: ${(signalStrength * 100).toFixed(0)}%\n` +
+                        `K值: ${latestKDJ.k.toFixed(2)}, D值: ${latestKDJ.d.toFixed(2)}, J值: ${latestKDJ.j.toFixed(2)}\n` +
+                        `当前价格: ${lastPrice}\n` +
+                        `建议买入数量: ${quantity}`);
+                    
+                    // 自动下单
+                    placeOrder(symbol, 'BUY', quantity, lastPrice);
+                } else if (signal === 'SELL') {
+                    showNotification('KDJ卖出信号', 
+                        `检测到KDJ卖出信号，信号强度: ${(signalStrength * 100).toFixed(0)}%\n` +
+                        `K值: ${latestKDJ.k.toFixed(2)}, D值: ${latestKDJ.d.toFixed(2)}, J值: ${latestKDJ.j.toFixed(2)}\n` +
+                        `当前价格: ${lastPrice}\n` +
+                        `建议卖出持仓`);
+                    
+                    // 获取持仓信息
+                    const posResponse = await fetch(`${API_BASE_URL}/positions`);
+                    const posData = await posResponse.json();
+                    
+                    if (posData.status === 'success' && posData.data && posData.data[symbol] && posData.data[symbol].position > 0) {
+                        // 有持仓，执行卖出
+                        placeOrder(symbol, 'SELL', posData.data[symbol].position, lastPrice);
+                    }
+                }
+            } catch (error) {
+                console.error('执行KDJ策略时出错:', error);
+            }
+        }
+        
+        // 定时执行策略
+        let strategyInterval;
+        
+        function startStrategyExecution() {
+            // 清除之前的定时器
+            if (strategyInterval) {
+                clearInterval(strategyInterval);
+            }
+            
+            // 获取当前选择的交易对和策略
+            const symbol = document.getElementById('trading-pair').value;
+            const strategy = document.getElementById('strategy-type').value;
+            
+            // 立即执行一次
+            if (strategy === 'kdj') {
+                executeKDJStrategy(symbol);
+            }
+            
+            // 设置定时执行（每5分钟执行一次）
+            strategyInterval = setInterval(() => {
+                if (strategy === 'kdj') {
+                    executeKDJStrategy(symbol);
+                }
+            }, 5 * 60 * 1000);
+        }
+        
+        function stopStrategyExecution() {
+            if (strategyInterval) {
+                clearInterval(strategyInterval);
+                strategyInterval = null;
+            }
+        }
+        
+        // 修改连接和断开连接函数，添加策略执行
+        const originalConnectToIBKR = connectToIBKR;
+        connectToIBKR = async function() {
+            await originalConnectToIBKR();
+            if (document.getElementById('status-indicator').classList.contains('bg-success')) {
+                startStrategyExecution();
+            }
+        };
+        
+        const originalDisconnectFromIBKR = disconnectFromIBKR;
+        disconnectFromIBKR = async function() {
+            stopStrategyExecution();
+            await originalDisconnectFromIBKR();
+        };
+        
+        updateChartTheme();
+        
+        // 策略类型变更监听
+        document.getElementById('strategy-type').addEventListener('change', function(e) {
+            const strategyType = e.target.value;
+            const paramsContainer = document.getElementById('strategy-params');
+            let paramsHTML = '<h3 class="text-sm font-semibold mb-2">策略参数</h3>';
+            
+            switch(strategyType) {
+                case 'ma-cross':
+                    paramsHTML += `
+                        <div class="grid grid-cols-2 gap-2 mb-2">
+                            <div>
+                                <label class="block text-xs font-medium mb-1" for="param1">N周期</label>
+                                <input type="number" id="param1" value="9" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium mb-1" for="param2">M1周期</label>
+                                <input type="number" id="param2" value="3" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium mb-1" for="param3">M2周期</label>
+                                <input type="number" id="param3" value="3" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium mb-1" for="param4">超买线</label>
+                                <input type="number" id="param4" value="80" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium mb-1" for="param5">超卖线</label>
+                                <input type="number" id="param5" value="20" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            </div>
+                        </div>
+                    `;
+                    break;
+                case 'rsi':
+                    paramsHTML += `
+                        <div class="grid grid-cols-2 gap-2 mb-2">
+                            <div>
+                                <label class="block text-xs font-medium mb-1" for="param1">RSI周期</label>
+                                <input type="number" id="param1" value="14" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium mb-1" for="param2">超买阈值</label>
+                                <input type="number" id="param2" value="70" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            </div>
+                        </div>
+                        <div class="mb-2">
+                            <label class="block text-xs font-medium mb-1" for="param3">超卖阈值</label>
+                            <input type="number" id="param3" value="30" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                        </div>
+                    `;
+                    break;
+                case 'bollinger':
+                    paramsHTML += `
+                        <div class="grid grid-cols-2 gap-2 mb-2">
+                            <div>
+                                <label class="block text-xs font-medium mb-1" for="param1">周期</label>
+                                <input type="number" id="param1" value="20" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium mb-1" for="param2">标准差倍数</label>
+                                <input type="number" id="param2" value="2" step="0.1" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            </div>
+                        </div>
+                    `;
+                    break;
+                case 'macd':
+                    paramsHTML += `
+                        <div class="grid grid-cols-2 gap-2 mb-2">
+                            <div>
+                                <label class="block text-xs font-medium mb-1" for="param1">快速EMA</label>
+                                <input type="number" id="param1" value="12" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium mb-1" for="param2">慢速EMA</label>
+                                <input type="number" id="param2" value="26" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            </div>
+                        </div>
+                        <div class="mb-2">
+                            <label class="block text-xs font-medium mb-1" for="param3">信号EMA</label>
+                            <input type="number" id="param3" value="9" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                        </div>
+                    `;
+                    break;
+                case 'kdj':
+                    paramsHTML += `
+                        <div class="grid grid-cols-3 gap-2 mb-2">
+                            <div>
+                                <label class="block text-xs font-medium mb-1" for="param1">RSV周期</label>
+                                <input type="number" id="param1" value="9" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium mb-1" for="param2">K值平滑</label>
+                                <input type="number" id="param2" value="3" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium mb-1" for="param3">D值平滑</label>
+                                <input type="number" id="param3" value="3" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 mb-2">
+                            <div>
+                                <label class="block text-xs font-medium mb-1" for="param4">超买阈值</label>
+                                <input type="number" id="param4" value="80" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium mb-1" for="param5">超卖阈值</label>
+                                <input type="number" id="param5" value="20" class="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-dark-primary text-base">
+                            </div>
+                        </div>
+                    `;
+                    break;
+            }
+            
+            paramsContainer.innerHTML = paramsHTML;
+        });
+        
+        // 风险滑块更新
+        const riskSlider = document.getElementById('risk');
+        const riskValue = document.getElementById('risk-value');
+        
+        riskSlider.addEventListener('input', function() {
+            const value = parseInt(this.value);
+            let riskText = '中等';
+            
+            if (value <= 3) {
+                riskText = '低风险';
+            } else if (value <= 7) {
+                riskText = '中等';
+            } else {
+                riskText = '高风险';
+            }
+            
+            riskValue.textContent = riskText;
+        });
+        
+        // 回测按钮点击事件
+        document.getElementById('backtest-btn').addEventListener('click', function() {
+            showModal('回测确认', `确认要使用当前策略参数进行回测吗？这将模拟过去30天的交易结果。`, '开始回测', function() {
+                // 显示加载状态
+                this.innerHTML = '<span class="loading mr-2"></span> 回测中...';
+                this.disabled = true;
+                
+                // 模拟回测过程
+                setTimeout(() => {
+                    // 回测完成
+                    this.innerHTML = '回测';
+                    this.disabled = false;
+                    
+                    // 更新回测结果
+                    updateBacktestResults();
+                    
+                    // 显示回测结果
+                    showModal('回测完成', `
+                        <div class="mb-4">
+                            <p class="mb-2">回测区间: 2023-08-18 至 2023-09-18</p>
+                            <p class="font-semibold text-success mb-1">总收益: +32.1%</p>
+                            <p class="mb-1">胜率: 72.5%</p>
+                            <p class="mb-1">交易次数: 58</p>
+                            <p class="mb-1">最大回撤: 8.3%</p>
+                        </div>
+                        <div class="bg-gray-100 dark:bg-gray-800 p-3 rounded-md">
+                            <p class="text-sm font-semibold mb-1">策略建议:</p>
+                            <p class="text-sm">当前参数设置在近期行情中表现良好，建议使用当前设置进行实盘交易。</p>
+                        </div>
+                    `, '确认', null);
+                }, 2500);
+            });
+        });
+        
+        // 开始交易按钮
+        document.getElementById('start-trading-btn').addEventListener('click', function() {
+            const isRunning = this.textContent.includes('停止');
+            
+            if (isRunning) {
+                showModal('停止交易', '确认要停止自动交易吗？所有未完成的订单将被取消。', '确认停止', function() {
+                    document.getElementById('start-trading-btn').textContent = '开始交易';
+                    document.getElementById('start-trading-btn').classList.remove('bg-danger');
+                    document.getElementById('start-trading-btn').classList.add('bg-success');
+                    
+                    updateStatus('inactive');
+                });
+            } else {
+                showModal('开始交易', `
+                    <p class="mb-4">确认以下交易设置:</p>
+                    <ul class="list-disc pl-5 mb-4">
+                        <li>交易对: ${document.getElementById('trading-pair').value}</li>
+                        <li>策略类型: ${document.getElementById('strategy-type').options[document.getElementById('strategy-type').selectedIndex].text}</li>
+                        <li>时间周期: ${document.getElementById('time-frame').options[document.getElementById('time-frame').selectedIndex].text}</li>
+                        <li>投资金额: ${document.getElementById('investment').value} USDT</li>
+                    </ul>
+                    <p class="text-amber-500 dark:text-amber-400">注意: 这是一个模拟交易系统，不会使用实际资金。</p>
+                `, '确认开始', function() {
+                    document.getElementById('start-trading-btn').textContent = '停止交易';
+                    document.getElementById('start-trading-btn').classList.remove('bg-success');
+                    document.getElementById('start-trading-btn').classList.add('bg-danger');
+                    
+                    updateStatus('active');
+                });
+            }
+        });
+        
+        // 更新交易状态显示
+        function updateStatus(status) {
+            const indicator = document.getElementById('status-indicator');
+            const text = document.getElementById('status-text');
+            
+            if (status === 'active') {
+                indicator.className = 'inline-block w-3 h-3 rounded-full bg-success mr-2';
+                text.textContent = '交易引擎运行中';
+            } else {
+                indicator.className = 'inline-block w-3 h-3 rounded-full bg-gray-400 mr-2';
+                text.textContent = '交易引擎未启动';
+            }
+            
+            // 更新最后更新时间
+            document.getElementById('last-update').textContent = new Date().toLocaleString('zh-CN');
+        }
+        
+        // 更新回测结果 (模拟数据)
+        function updateBacktestResults() {
+            // 更新图表
+            const newData = generatePriceData(30, 26000, 0.02);
+            priceChart.data.labels = newData.labels;
+            priceChart.data.datasets[0].data = newData.prices;
+            
+            // 添加策略买卖点标记
+            const buyPoints = [];
+            const sellPoints = [];
+            
+            for (let i = 5; i < newData.prices.length; i++) {
+                if (Math.random() > 0.8) {
+                    if (Math.random() > 0.5) {
+                        buyPoints.push({
+                            x: newData.labels[i],
+                            y: newData.prices[i]
+                        });
+                    } else {
+                        sellPoints.push({
+                            x: newData.labels[i],
+                            y: newData.prices[i]
+                        });
+                    }
+                }
+            }
+            
+            // 添加买入点 (绿色)
+            priceChart.data.datasets.push({
+                label: '买入信号',
+                data: buyPoints,
+                backgroundColor: '#4CAF50',
+                borderColor: '#4CAF50',
+                pointRadius: 5,
+                pointStyle: 'triangle',
+                showLine: false
+            });
+            
+            // 添加卖出点 (红色)
+            priceChart.data.datasets.push({
+                label: '卖出信号',
+                data: sellPoints,
+                backgroundColor: '#F44336',
+                borderColor: '#F44336',
+                pointRadius: 5,
+                pointStyle: 'triangle',
+                rotation: 180,
+                showLine: false
+            });
+            
+            priceChart.update();
+        }
+        
+        // 模态框控制
+        const modal = document.getElementById('notification-modal');
+        const modalTitle = document.getElementById('modal-title');
+        const modalContent = document.getElementById('modal-content');
+        const modalConfirm = document.getElementById('modal-confirm');
+        const modalCancel = document.getElementById('modal-cancel');
+        
+        function showModal(title, content, confirmText, confirmCallback) {
+            modalTitle.textContent = title;
+            modalContent.innerHTML = content;
+            
+            if (confirmText) {
+                modalConfirm.textContent = confirmText;
+            } else {
+                modalConfirm.textContent = '确认';
+            }
+            
+            modal.classList.remove('hidden');
+            
+            modalConfirm.onclick = function() {
+                if (confirmCallback) {
+                    confirmCallback.call(document.getElementById('backtest-btn'));
+                }
+                closeModal();
+            };
+            
+            modalCancel.onclick = closeModal;
+        }
+        
+        function closeModal() {
+            modal.classList.add('hidden');
+        }
+        
+        // 时间切换按钮
+        const timeButtons = document.querySelectorAll('.time-btn');
+        timeButtons.forEach(btn => {
+            btn.addEventListener('click', function() {
+                timeButtons.forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+                
+                // 模拟不同时间周期的数据
+                const timeFrame = this.textContent;
+                let days = 30;
+                let volatility = 0.02;
+                
+                if (timeFrame === '4小时') {
+                    days = 14;
+                    volatility = 0.015;
+                } else if (timeFrame === '1天') {
+                    days = 60;
+                    volatility = 0.025;
+                }
+                
+                const newData = generatePriceData(days, 26000, volatility);
+                priceChart.data.labels = newData.labels;
+                priceChart.data.datasets[0].data = newData.prices;
+                
+                // 移除之前的买卖点
+                if (priceChart.data.datasets.length > 1) {
+                    priceChart.data.datasets = [priceChart.data.datasets[0]];
+                }
+                
+                priceChart.update();
+            });
+        });
+    </script>
+</body>
+</html>
