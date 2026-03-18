@@ -1,0 +1,2 @@
+# telegram_banker-_chip_ema_macd
+telegram_banker _chip_ema_macd
